@@ -1,0 +1,957 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>heart.PROTOCOL_v2.0</title>
+    <!-- Telegram WebApp SDK (safely wrapped in JS) -->
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap');
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000000;
+            color: #e5e7eb;
+            font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        }
+
+        /* =====================================
+           1. START SCREEN & BOOT SEQUENCE
+           ===================================== */
+        #start-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 30;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px 20px;
+            background-color: #000000;
+            cursor: pointer;
+            transition: opacity 0.45s ease, visibility 0.45s ease;
+        }
+
+        #start-screen.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+
+        .terminal-container {
+            width: 100%;
+            max-width: 500px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            text-align: left;
+            gap: 8px;
+        }
+
+        .term-line {
+            font-size: clamp(12px, 3.35vw, 14.5px);
+            line-height: 1.55;
+            letter-spacing: 0.01em;
+            word-break: break-word;
+            min-height: 1.55em;
+        }
+
+        .term-line.dim {
+            color: rgba(156, 163, 175, 0.78);
+            font-size: clamp(11.5px, 3.1vw, 13.5px);
+        }
+
+        .term-line.italic {
+            color: #f3f4f6;
+            font-style: italic;
+            margin-top: 14px;
+            margin-bottom: 14px;
+            font-size: clamp(12.5px, 3.5vw, 15px);
+        }
+
+        .prefix-system {
+            color: #ff4d6d;
+            font-weight: 600;
+            text-shadow: 0 0 10px rgba(255, 77, 109, 0.35);
+        }
+
+        .text-soft {
+            color: rgba(255, 224, 228, 0.85);
+        }
+
+        .prefix-status {
+            color: #ffffff;
+            font-weight: 600;
+        }
+
+        .text-ready {
+            color: #22c55e;
+            font-weight: 700;
+            text-shadow: 0 0 12px rgba(34, 197, 94, 0.75);
+        }
+
+        .cursor {
+            display: inline-block;
+            width: 8px;
+            height: 1.1em;
+            background-color: #f3f4f6;
+            vertical-align: -0.15em;
+            margin-left: 3px;
+            animation: blink 0.9s steps(2, start) infinite;
+        }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+
+        /* Action Button & Hint */
+        #cta-wrapper {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 14px;
+            opacity: 0;
+            transform: translateY(8px);
+            pointer-events: none;
+            transition: opacity 0.55s ease, transform 0.55s ease;
+        }
+
+        #cta-wrapper.visible {
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+
+        .secret-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            padding: 13px 22px;
+            background: linear-gradient(180deg, #9f1239 0%, #881337 100%);
+            border: 1px solid #e11d48;
+            border-radius: 6px;
+            color: #ffffff;
+            font-family: inherit;
+            font-size: clamp(12.5px, 3.4vw, 14px);
+            font-weight: 600;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            cursor: pointer;
+            box-shadow: 0 0 22px rgba(225, 29, 72, 0.35);
+            transition: transform 0.14s ease, filter 0.18s ease, box-shadow 0.18s ease;
+        }
+
+        .secret-btn:hover {
+            filter: brightness(1.12);
+            box-shadow: 0 0 28px rgba(225, 29, 72, 0.55);
+        }
+
+        .secret-btn:active {
+            transform: scale(0.96);
+        }
+
+        .lock-icon {
+            width: 16px;
+            height: 16px;
+            flex-shrink: 0;
+        }
+
+        .tap-hint {
+            font-size: clamp(11px, 3vw, 12.5px);
+            color: rgba(156, 163, 175, 0.62);
+            letter-spacing: 0.01em;
+        }
+
+        /* =====================================
+           2. CANVAS STAGE & RESTART BUTTON
+           ===================================== */
+        #heart-canvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            background-color: #000000;
+        }
+
+        #restart-btn {
+            position: fixed;
+            top: max(14px, env(safe-area-inset-top));
+            right: max(14px, env(safe-area-inset-right));
+            z-index: 25;
+            width: 38px;
+            height: 38px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 9999px;
+            color: rgba(255, 255, 255, 0.65);
+            font-family: inherit;
+            font-size: 19px;
+            line-height: 1;
+            cursor: pointer;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.4s ease, color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+        }
+
+        #restart-btn.visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        #restart-btn:hover {
+            color: #ffffff;
+            border-color: rgba(255, 255, 255, 0.45);
+        }
+
+        #restart-btn:active {
+            transform: rotate(-45deg) scale(0.92);
+        }
+    </style>
+</head>
+<body>
+    <!-- Full-viewport pure black Heart Canvas -->
+    <canvas id="heart-canvas" aria-label="Анимация сердца из фраз Я тебя люблю"></canvas>
+
+    <!-- Minimalist Restart Button -->
+    <button id="restart-btn" type="button" aria-label="Повторить анимацию">↺</button>
+
+    <!-- Terminal Boot Start Screen -->
+    <div id="start-screen" role="button" aria-label="Открыть секретное сообщение">
+        <div class="terminal-container">
+            <div id="boot-lines" aria-live="polite"></div>
+
+            <div id="cta-wrapper">
+                <button id="secret-btn" class="secret-btn" type="button">
+                    <svg class="lock-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                    </svg>
+                    <span>СЕКРЕТНОЕ СООБЩЕНИЕ</span>
+                </button>
+                <div class="tap-hint">(или просто нажми в любом месте)</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                // =====================================
+                // 1. Safe Telegram WebApp Integration
+                // =====================================
+                const tg = window.Telegram?.WebApp;
+                try {
+                    tg?.ready?.();
+                    tg?.expand?.();
+                    tg?.setHeaderColor?.('#000000');
+                    tg?.setBackgroundColor?.('#000000');
+                } catch (err) {
+                    // Safely ignore outside Telegram
+                }
+
+                function safeHaptic(style = 'medium') {
+                    try {
+                        tg?.HapticFeedback?.impactOccurred?.(style);
+                    } catch (err) {
+                        // Safely ignore
+                    }
+                }
+
+                // DOM Elements
+                const startScreen = document.getElementById('start-screen');
+                const bootLinesContainer = document.getElementById('boot-lines');
+                const ctaWrapper = document.getElementById('cta-wrapper');
+                const secretBtn = document.getElementById('secret-btn');
+                const restartBtn = document.getElementById('restart-btn');
+                const canvas = document.getElementById('heart-canvas');
+                const ctx = canvas.getContext('2d');
+
+                // 20 Languages of "I love you"
+                const PHRASES = [
+                    "Я тебя люблю",
+                    "Я тебе кохаю",
+                    "I love you",
+                    "Je t'aime",
+                    "Te amo",
+                    "Ich liebe dich",
+                    "Ti amo",
+                    "Eu te amo",
+                    "사랑해",
+                    "我爱你",
+                    "愛してる",
+                    "Seni seviyorum",
+                    "Kocham cię",
+                    "Ik hou van jou",
+                    "Jag älskar dig",
+                    "Σ' αγαπώ",
+                    "Anh yêu em",
+                    "ฉันรักเธอ",
+                    "Aku cinta kamu",
+                    "मैं तुमसे प्यार करता हूँ"
+                ];
+
+                // Short fallback phrases for tight edge packing
+                const SHORT_FALLBACKS = ["Te amo", "Ti amo", "사랑해", "我爱你", "愛してる", "I love you"];
+
+                // Red/Coral Color Palette
+                const PALETTE = [
+                    "#ff2a4b",
+                    "#ff4d6d",
+                    "#ff6b6b",
+                    "#e63946",
+                    "#d90429",
+                    "#ff758f",
+                    "#c9184a"
+                ];
+
+                // State
+                let started = false;
+                let typingCanceled = false;
+                let typingTimers = [];
+                let sequenceTimers = [];
+                let rafId = null;
+                let pulseTimer = null;
+                let lastPulseIndex = -1;
+                let resizeTimer = null;
+
+                let viewportW = window.innerWidth;
+                let viewportH = window.innerHeight;
+                const fontStack = "'JetBrains Mono', 'Fira Code', monospace";
+
+                // Word objects rendered on canvas
+                // { text, x, y, fontSize, baseColor, baseAlpha, revealedAt, isPulse, pulseStart, glitchSeed }
+                let words = [];
+
+                // =====================================
+                // 2. Terminal Boot Typing Sequence
+                // =====================================
+                const BOOT_SCRIPT = [
+                    {
+                        className: 'term-line',
+                        segments: [
+                            { text: '[system] ', cls: 'prefix-system' },
+                            { text: 'Initializing heart.PROTOCOL_v2.0 ...', cls: 'text-soft' }
+                        ],
+                        pauseAfter: 250
+                    },
+                    {
+                        className: 'term-line dim',
+                        segments: [
+                            { text: '[system] ', cls: 'prefix-system' },
+                            { text: 'Loading love_strings.pkg [20 locales] ...', cls: '' }
+                        ],
+                        pauseAfter: 230
+                    },
+                    {
+                        className: 'term-line dim',
+                        segments: [
+                            { text: '[system] ', cls: 'prefix-system' },
+                            { text: 'Verifying encryption ... OK', cls: '' }
+                        ],
+                        pauseAfter: 260
+                    },
+                    {
+                        className: 'term-line',
+                        segments: [
+                            { text: '[status] ', cls: 'prefix-status' },
+                            { text: 'READY', cls: 'text-ready' }
+                        ],
+                        pauseAfter: 260
+                    },
+                    {
+                        className: 'term-line italic',
+                        segments: [
+                            { text: '> Секретное сообщение для тебя, открой его', cls: '' }
+                        ],
+                        pauseAfter: 220
+                    }
+                ];
+
+                function scheduleTyping(fn, delay) {
+                    const id = setTimeout(fn, delay);
+                    typingTimers.push(id);
+                    return id;
+                }
+
+                function clearTypingTimers() {
+                    typingTimers.forEach(clearTimeout);
+                    typingTimers = [];
+                }
+
+                function runBootSequence() {
+                    bootLinesContainer.innerHTML = '';
+                    ctaWrapper.classList.remove('visible');
+
+                    const cursor = document.createElement('span');
+                    cursor.className = 'cursor';
+
+                    let lineIndex = 0;
+
+                    function typeNextLine() {
+                        if (typingCanceled) return;
+                        if (lineIndex >= BOOT_SCRIPT.length) {
+                            ctaWrapper.classList.add('visible');
+                            return;
+                        }
+
+                        const lineData = BOOT_SCRIPT[lineIndex];
+                        const lineEl = document.createElement('div');
+                        lineEl.className = lineData.className;
+                        bootLinesContainer.appendChild(lineEl);
+                        lineEl.appendChild(cursor);
+
+                        let segIndex = 0;
+                        let charIndex = 0;
+                        let currentSpan = null;
+
+                        function typeNextChar() {
+                            if (typingCanceled) return;
+
+                            if (segIndex >= lineData.segments.length) {
+                                lineIndex++;
+                                scheduleTyping(typeNextLine, lineData.pauseAfter);
+                                return;
+                            }
+
+                            const seg = lineData.segments[segIndex];
+                            if (!currentSpan) {
+                                currentSpan = document.createElement('span');
+                                if (seg.cls) currentSpan.className = seg.cls;
+                                lineEl.insertBefore(currentSpan, cursor);
+                            }
+
+                            if (charIndex < seg.text.length) {
+                                currentSpan.textContent += seg.text.charAt(charIndex);
+                                charIndex++;
+                                const speed = 18 + Math.floor(Math.random() * 14);
+                                scheduleTyping(typeNextChar, speed);
+                            } else {
+                                segIndex++;
+                                charIndex = 0;
+                                currentSpan = null;
+                                typeNextChar();
+                            }
+                        }
+
+                        typeNextChar();
+                    }
+
+                    typeNextLine();
+                }
+
+                // =====================================
+                // 3. Canvas Sizing & Heart Math
+                // =====================================
+                function resizeCanvas() {
+                    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                    viewportW = window.innerWidth;
+                    viewportH = window.innerHeight;
+                    canvas.width = Math.floor(viewportW * dpr);
+                    canvas.height = Math.floor(viewportH * dpr);
+                    canvas.style.width = `${viewportW}px`;
+                    canvas.style.height = `${viewportH}px`;
+                    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+                }
+
+                // Parametric heart equation
+                // t = 0 -> top center notch, t = PI -> bottom tip, t = 2*PI -> top center notch
+                function getHeartPoint(t, scale, cx, cy) {
+                    const sinT = Math.sin(t);
+                    const x = 16 * sinT * sinT * sinT;
+                    const y = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+                    return {
+                        x: cx + x * scale,
+                        y: cy + y * scale
+                    };
+                }
+
+                function rectsOverlap(a, b, padX, padY) {
+                    return !(
+                        a.right + padX <= b.left ||
+                        a.left >= b.right + padX ||
+                        a.bottom + padY <= b.top ||
+                        a.top >= b.bottom + padY
+                    );
+                }
+
+                function randomColor() {
+                    return PALETTE[Math.floor(Math.random() * PALETTE.length)];
+                }
+
+                // Build tightly packed perimeter phrases (Phase 1) and gap-free interior phrases (Phase 2)
+                function buildHeartWords() {
+                    const margin = 14;
+                    const availW = Math.max(120, viewportW - margin * 2);
+                    const availH = Math.max(120, viewportH - margin * 2);
+
+                    // Parametric bounds: x in [-16, 16] (width 32), y in [-12, 17] (height 29)
+                    const scale = Math.min(availW / 32.2, availH / 29.6);
+                    const cx = viewportW / 2;
+                    // Optically center the heart vertically
+                    const cy = viewportH / 2 - scale * 2.1;
+
+                    // Crisp, legible, compact font size for dense packing
+                    const baseFontSize = Math.max(7.2, Math.min(13.2, scale * 0.78));
+                    ctx.font = `600 ${baseFontSize}px ${fontStack}`;
+
+                    const measured = PHRASES.map(text => ({
+                        text,
+                        width: ctx.measureText(text).width
+                    }));
+
+                    const shortMeasured = SHORT_FALLBACKS.map(text => ({
+                        text,
+                        width: ctx.measureText(text).width
+                    })).sort((a, b) => a.width - b.width);
+
+                    const placedBoxes = [];
+                    const perimeterWords = [];
+                    const interiorRows = [];
+                    let phraseIdx = 0;
+
+                    // Very tight spacing to eliminate gaps
+                    const periGapX = Math.max(1.5, baseFontSize * 0.22);
+                    const periGapY = Math.max(1.0, baseFontSize * 0.14);
+
+                    // --- PHASE 1: Perimeter (t = 0 -> PI -> 2*PI) ---
+                    const samples = 520;
+                    for (let i = 0; i < samples; i++) {
+                        const t = (i / samples) * Math.PI * 2;
+                        const pt = getHeartPoint(t, scale, cx, cy);
+
+                        // Prefer current phrase; fallback to shorter one if near tip/notch
+                        let item = measured[phraseIdx % measured.length];
+                        let w = item.width;
+                        const h = baseFontSize * 1.02;
+
+                        let left = pt.x - w / 2;
+                        if (left < margin * 0.4) left = margin * 0.4;
+                        if (left + w > viewportW - margin * 0.4) left = viewportW - margin * 0.4 - w;
+
+                        let box = {
+                            left,
+                            right: left + w,
+                            top: pt.y - h / 2,
+                            bottom: pt.y + h / 2
+                        };
+
+                        if (placedBoxes.some(b => rectsOverlap(box, b, periGapX, periGapY))) {
+                            // Try a shorter fallback phrase so the contour stays continuous
+                            let fitItem = null;
+                            for (let k = 0; k < shortMeasured.length; k++) {
+                                const cand = shortMeasured[k];
+                                let candLeft = pt.x - cand.width / 2;
+                                if (candLeft < margin * 0.4) candLeft = margin * 0.4;
+                                if (candLeft + cand.width > viewportW - margin * 0.4) candLeft = viewportW - margin * 0.4 - cand.width;
+                                const candBox = {
+                                    left: candLeft,
+                                    right: candLeft + cand.width,
+                                    top: pt.y - h / 2,
+                                    bottom: pt.y + h / 2
+                                };
+                                if (!placedBoxes.some(b => rectsOverlap(candBox, b, periGapX * 0.6, periGapY * 0.6))) {
+                                    fitItem = { text: cand.text, left: candLeft, box: candBox };
+                                    break;
+                                }
+                            }
+                            if (!fitItem) continue;
+                            placedBoxes.push(fitItem.box);
+                            perimeterWords.push({
+                                text: fitItem.text,
+                                x: fitItem.left,
+                                y: pt.y,
+                                fontSize: baseFontSize,
+                                baseColor: randomColor(),
+                                baseAlpha: 0.88 + Math.random() * 0.12,
+                                revealedAt: null,
+                                isPulse: false,
+                                pulseStart: 0,
+                                glitchSeed: (Math.random() - 0.5) * 2
+                            });
+                            continue;
+                        }
+
+                        placedBoxes.push(box);
+                        perimeterWords.push({
+                            text: item.text,
+                            x: left,
+                            y: pt.y,
+                            fontSize: baseFontSize,
+                            baseColor: randomColor(),
+                            baseAlpha: 0.88 + Math.random() * 0.12,
+                            revealedAt: null,
+                            isPulse: false,
+                            pulseStart: 0,
+                            glitchSeed: (Math.random() - 0.5) * 2
+                        });
+                        phraseIdx++;
+                    }
+
+                    // --- PHASE 2: Tight, Gap-Free Interior Fill (row by row) ---
+                    const poly = [];
+                    const polySteps = 260;
+                    for (let i = 0; i < polySteps; i++) {
+                        const t = (i / polySteps) * Math.PI * 2;
+                        poly.push(getHeartPoint(t, scale * 0.99, cx, cy));
+                    }
+
+                    function getHorizontalSpans(y) {
+                        const xs = [];
+                        for (let i = 0; i < poly.length; i++) {
+                            const p1 = poly[i];
+                            const p2 = poly[(i + 1) % poly.length];
+                            if ((p1.y <= y && p2.y > y) || (p2.y <= y && p1.y > y)) {
+                                const frac = (y - p1.y) / (p2.y - p1.y);
+                                xs.push(p1.x + frac * (p2.x - p1.x));
+                            }
+                        }
+                        xs.sort((a, b) => a - b);
+                        const spans = [];
+                        for (let i = 0; i + 1 < xs.length; i += 2) {
+                            spans.push({ start: xs[i], end: xs[i + 1] });
+                        }
+                        return spans;
+                    }
+
+                    const topY = cy - 11.7 * scale;
+                    const bottomY = cy + 16.0 * scale;
+                    // Tight lineHeight so there are no vertical gaps
+                    const rowStep = baseFontSize * 1.24;
+                    const innerGapX = Math.max(2.0, baseFontSize * 0.28);
+                    const innerGapY = Math.max(0.8, baseFontSize * 0.12);
+
+                    for (let y = topY; y <= bottomY; y += rowStep) {
+                        const spans = getHorizontalSpans(y);
+                        const rowList = [];
+
+                        for (let s = 0; s < spans.length; s++) {
+                            const span = spans[s];
+                            let cursorX = span.start + innerGapX * 0.2;
+                            const maxX = span.end - innerGapX * 0.2;
+                            let safety = 0;
+
+                            while (cursorX < maxX && safety < 80) {
+                                safety++;
+                                const remaining = maxX - cursorX;
+                                if (remaining < shortMeasured[0].width * 0.82) break;
+
+                                let item = measured[phraseIdx % measured.length];
+                                let fSize = baseFontSize;
+                                let w = item.width;
+
+                                // Smart fallback to shorter phrase near edges to avoid empty holes
+                                if (w > remaining) {
+                                    let found = null;
+                                    for (let k = 0; k < shortMeasured.length; k++) {
+                                        if (shortMeasured[k].width <= remaining) {
+                                            found = { text: shortMeasured[k].text, width: shortMeasured[k].width, size: baseFontSize };
+                                            break;
+                                        }
+                                    }
+                                    if (!found && shortMeasured[0].width * 0.82 <= remaining) {
+                                        const shrink = remaining / shortMeasured[0].width;
+                                        found = {
+                                            text: shortMeasured[0].text,
+                                            width: shortMeasured[0].width * shrink,
+                                            size: baseFontSize * shrink
+                                        };
+                                    }
+                                    if (!found) break;
+                                    item = found;
+                                    w = found.width;
+                                    fSize = found.size;
+                                }
+
+                                const h = fSize * 1.02;
+                                const box = {
+                                    left: cursorX,
+                                    right: cursorX + w,
+                                    top: y - h / 2,
+                                    bottom: y + h / 2
+                                };
+
+                                const overlaps = placedBoxes.some(b => rectsOverlap(box, b, innerGapX * 0.35, innerGapY));
+                                if (!overlaps) {
+                                    placedBoxes.push(box);
+                                    rowList.push({
+                                        text: item.text,
+                                        x: cursorX,
+                                        y,
+                                        fontSize: fSize,
+                                        baseColor: randomColor(),
+                                        baseAlpha: 0.78 + Math.random() * 0.22,
+                                        revealedAt: null,
+                                        isPulse: false,
+                                        pulseStart: 0,
+                                        glitchSeed: (Math.random() - 0.5) * 2
+                                    });
+                                    phraseIdx++;
+                                    cursorX += w + innerGapX;
+                                } else {
+                                    // Step gently forward to pack right next to any perimeter word
+                                    cursorX += Math.max(3, baseFontSize * 0.45);
+                                }
+                            }
+                        }
+
+                        if (rowList.length > 0) {
+                            interiorRows.push(rowList);
+                        }
+                    }
+
+                    return { perimeterWords, interiorRows };
+                }
+
+                // =====================================
+                // 4. Animation Loop & Continuous Blinking
+                // =====================================
+                function clearSequenceTimers() {
+                    sequenceTimers.forEach(clearTimeout);
+                    sequenceTimers = [];
+                    if (pulseTimer) {
+                        clearTimeout(pulseTimer);
+                        pulseTimer = null;
+                    }
+                }
+
+                function scheduleSeq(fn, delay) {
+                    const id = setTimeout(fn, delay);
+                    sequenceTimers.push(id);
+                    return id;
+                }
+
+                function hexToRgb(hex) {
+                    const clean = hex.replace('#', '');
+                    const num = parseInt(clean, 16);
+                    return {
+                        r: (num >> 16) & 255,
+                        g: (num >> 8) & 255,
+                        b: num & 255
+                    };
+                }
+
+                function lerp(a, b, t) {
+                    return a + (b - a) * t;
+                }
+
+                function renderFrame(now) {
+                    ctx.fillStyle = '#000000';
+                    ctx.fillRect(0, 0, viewportW, viewportH);
+
+                    ctx.textBaseline = 'middle';
+                    ctx.textAlign = 'left';
+
+                    for (let i = 0; i < words.length; i++) {
+                        const w = words[i];
+                        if (w.revealedAt === null) continue;
+
+                        const age = now - w.revealedAt;
+                        if (age < 0) continue;
+
+                        let offsetX = 0;
+                        let whiteMix = 0;
+                        let glow = 0;
+                        let alpha = w.baseAlpha;
+
+                        // Initial white flash (~160ms) with subtle horizontal micro-glitch, then fade to red/coral
+                        if (age < 160) {
+                            whiteMix = 1;
+                            glow = 14;
+                            alpha = 1;
+                            const glitchProgress = 1 - age / 160;
+                            offsetX = w.glitchSeed * 3.5 * glitchProgress * (Math.sin(age * 0.14) > 0 ? 1 : -1);
+                        } else if (age < 720) {
+                            const fadeT = (age - 160) / 560;
+                            whiteMix = Math.max(0, 1 - fadeT);
+                            glow = 14 * whiteMix;
+                            alpha = lerp(1, w.baseAlpha, fadeT);
+                        }
+
+                        // Phase 3: Continuous random white glow (~1.4s duration)
+                        if (w.isPulse) {
+                            const pAge = now - w.pulseStart;
+                            const pDuration = 1400;
+                            if (pAge >= pDuration) {
+                                w.isPulse = false;
+                            } else {
+                                let intensity = 0;
+                                if (pAge < 260) {
+                                    intensity = pAge / 260;
+                                } else if (pAge < 820) {
+                                    intensity = 1;
+                                } else {
+                                    intensity = 1 - (pAge - 820) / 580;
+                                }
+                                whiteMix = Math.max(whiteMix, intensity);
+                                glow = Math.max(glow, 18 * intensity);
+                                alpha = Math.max(alpha, lerp(w.baseAlpha, 1, intensity));
+                            }
+                        }
+
+                        const baseRgb = hexToRgb(w.baseColor);
+                        const r = Math.round(lerp(baseRgb.r, 255, whiteMix));
+                        const g = Math.round(lerp(baseRgb.g, 255, whiteMix));
+                        const b = Math.round(lerp(baseRgb.b, 255, whiteMix));
+
+                        ctx.font = `600 ${w.fontSize.toFixed(1)}px ${fontStack}`;
+
+                        if (glow > 0.5) {
+                            ctx.shadowColor = `rgba(255, 255, 255, ${(whiteMix * 0.92).toFixed(2)})`;
+                            ctx.shadowBlur = glow;
+                        } else {
+                            ctx.shadowBlur = 0;
+                        }
+
+                        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(2)})`;
+                        ctx.fillText(w.text, w.x + offsetX, w.y);
+                    }
+
+                    ctx.shadowBlur = 0;
+                    rafId = requestAnimationFrame(renderFrame);
+                }
+
+                // Forever loop: picks a random phrase DIFFERENT from the previous one every 1.8 - 2.5 seconds
+                function startContinuousPulse() {
+                    if (pulseTimer) clearTimeout(pulseTimer);
+
+                    function triggerNext() {
+                        const total = words.length;
+                        if (total > 0) {
+                            let idx = Math.floor(Math.random() * total);
+                            if (total > 1 && idx === lastPulseIndex) {
+                                idx = (idx + 1 + Math.floor(Math.random() * (total - 1))) % total;
+                            }
+                            lastPulseIndex = idx;
+                            const w = words[idx];
+                            if (w && w.revealedAt !== null) {
+                                w.isPulse = true;
+                                w.pulseStart = performance.now();
+                            }
+                        }
+                        const nextDelay = 1800 + Math.floor(Math.random() * 700);
+                        pulseTimer = setTimeout(triggerNext, nextDelay);
+                    }
+
+                    triggerNext();
+                }
+
+                function playHeartSequence() {
+                    clearSequenceTimers();
+                    lastPulseIndex = -1;
+                    resizeCanvas();
+                    restartBtn.classList.add('visible');
+
+                    const { perimeterWords, interiorRows } = buildHeartWords();
+                    words = [...perimeterWords];
+                    interiorRows.forEach(row => {
+                        words.push(...row);
+                    });
+
+                    if (!rafId) {
+                        rafId = requestAnimationFrame(renderFrame);
+                    }
+
+                    let delay = 50;
+                    const perimeterStep = 34;
+
+                    // Phase 1: Perimeter sequential reveal
+                    perimeterWords.forEach(w => {
+                        scheduleSeq(() => {
+                            w.revealedAt = performance.now();
+                        }, delay);
+                        delay += perimeterStep;
+                    });
+
+                    // Phase 2: 250ms pause, then tightly fill interior row by row
+                    delay += 250;
+                    const rowStep = 65;
+                    interiorRows.forEach(row => {
+                        row.forEach((w, idx) => {
+                            scheduleSeq(() => {
+                                w.revealedAt = performance.now();
+                            }, delay + idx * 18);
+                        });
+                        delay += rowStep;
+                    });
+
+                    // Phase 3: Continuous non-repeating random white blinking forever
+                    scheduleSeq(() => {
+                        startContinuousPulse();
+                    }, delay + 400);
+                }
+
+                // =====================================
+                // 5. Event Handlers
+                // =====================================
+                function handleStart() {
+                    if (started) return;
+                    started = true;
+                    typingCanceled = true;
+                    clearTypingTimers();
+
+                    safeHaptic('medium');
+                    try {
+                        tg?.expand?.();
+                    } catch (err) {}
+
+                    startScreen.classList.add('hidden');
+                    setTimeout(playHeartSequence, 120);
+                }
+
+                startScreen.addEventListener('click', handleStart);
+                secretBtn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    handleStart();
+                });
+
+                restartBtn.addEventListener('click', () => {
+                    safeHaptic('light');
+                    playHeartSequence();
+                });
+
+                window.addEventListener('resize', () => {
+                    if (!started) {
+                        resizeCanvas();
+                        return;
+                    }
+                    clearTimeout(resizeTimer);
+                    resizeTimer = setTimeout(() => {
+                        clearSequenceTimers();
+                        resizeCanvas();
+                        const { perimeterWords, interiorRows } = buildHeartWords();
+                        const nowPast = performance.now() - 2000;
+                        words = [...perimeterWords];
+                        interiorRows.forEach(row => words.push(...row));
+                        words.forEach(w => {
+                            w.revealedAt = nowPast;
+                        });
+                        startContinuousPulse();
+                    }, 220);
+                });
+
+                // Initial boot
+                resizeCanvas();
+                runBootSequence();
+            } catch (fatalError) {
+                console.error('Initialization error:', fatalError);
+            }
+        });
+    </script>
+</body>
+</html>
